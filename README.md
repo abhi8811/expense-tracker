@@ -7,7 +7,7 @@ A personal expense tracker for the phone, in a single HTML file with no build st
 - **History**: every expense by day, with search and filters
 - **Analyse**: months and years compared, budgets by category, biggest expenses
 - **Invest**: investments by type, such as stocks and mutual funds, kept apart from spending and budgets
-- **Fixed expenses**: a list of fixed income and outgoings, with amounts that can differ each month, and what is left. It is only a list and never adds expenses
+- **Fixed expenses**: a list of fixed income and outgoings, with amounts that can differ each month, and what is left. It is only a list and never adds expenses. An optional password hides its amounts
 - **Analyse > Fixed**: charts of the fixed expenses by month and by entry, and what changed since the month before
 - **Add from your bank**: finds payment alerts in Gmail, or reads a pasted bank SMS, and lists them for approval before anything is saved
 - **Records**: budgets, investment types, categories, repeating payments, saved copies and a CSV export
@@ -52,5 +52,7 @@ Records are kept under `data/users/<viewer id>/`, private to each viewer. No rec
 - `settings`: categories and budgets, investment types, currency, repeating payments, the fixed expenses list, and the date of the last saved copy
 
   Each entry in `fixed` is `{ id, o, n, a, day, from, end, h, m }`: `o` is `1` for money out, `a` is the amount from the first month, `h` holds amounts that apply from a month onwards, and `m` holds amounts for one month only.
+
+  `lock` is `{ s, h }`, a salt and a PBKDF2 hash of the password for fixed expenses. The password itself is never stored. It hides the amounts on screen and does not encrypt the records, and saved copies still contain them.
 
 Changes wait in the browser's local storage until the database confirms them. Keep these names when changing the code, or convert the saved data.
