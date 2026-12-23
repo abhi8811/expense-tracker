@@ -30,9 +30,20 @@ Gmail is only read when the viewer taps Find payments and allows it. Without it,
 
 Opened directly in a browser, the page loads but cannot store records, because it saves through the artifact's database.
 
+## Offline app
+
+`docs/` is the same tracker as a Home Screen app that opens, saves and shows every record with no internet, then syncs. It keeps records in the owner's own Firebase project instead of a Claude artifact. Finding payments in Gmail is not available there; pasting an SMS is.
+
+- `offline/build.mjs` builds `docs/` from `index.html`: `cd offline && npm install && npm run build`. Do not edit `docs/` by hand
+- `offline/cloud.js` signs in and stores records in Firestore, with a full copy on the device
+- `offline/sw.js` keeps the app's files on the device
+- `offline/firebase-config.json` identifies the Firebase project. It is not a secret; `offline/firestore.rules` decides who can read, and allows one user id only
+
+GitHub Pages serves it from the `docs` folder of `main`.
+
 ## How records are stored
 
-Records are kept under `data/users/<viewer id>/`, private to each viewer. No records are in this repository.
+Records are kept under `data/users/<viewer id>/`, private to each viewer, in the artifact's database or in Firestore. No records are in this repository.
 
 - `m-YYYY-MM`: one document per month, `{ "items": { "<id>": { a, c, p, n, d, t, x, i } } }`
 

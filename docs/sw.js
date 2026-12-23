@@ -1,0 +1,10 @@
+/* Keeps every file of the app on the device, so it opens with no internet. Records are not handled here. */
+const FILES={"cloud.js":"ca6cfd46f0e14f270ab6d86cb50b99eb37427fee719ef0bfe15dbbfc7638f94a","config.js":"5454d65de0715cfecadbbf2889f3965327ffd223bfa2ac6e476cfa5b84a03037","figtree.woff2":"4ba7d3d096695818fe0686be4f1e82c6b05134e18a22260336130335027462dd","icon-180.png":"a86c132bbcfab1cecf1a5356e718d9ec83a9e84e8f8f22bd5f40080e89356a40","icon-192.png":"355b6061df7ef6bf5bf34a06bcd1626d844b91c3efce72def1eb30581debaeb1","icon-512.png":"b4925b7d50febddb77f61d6bae914363893c0dfaef79784fd350a375e83d5909","index.html":"9e491e96e4c252bf84df0e119cd98ebe92591359da2318fbd8e52b29231f966a","manifest.webmanifest":"34c830c3935464fe05c40cb5723780a580ed9083c505515883e87df0162ce095"},NAME='expense-tracker-471410baeb7e';
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+/* Each file is checked against its hash, so an old copy from a web cache is never mixed with new files. */
+self.addEventListener('install',e=>e.waitUntil((async()=>{const got=await Promise.all(Object.entries(FILES).map(async([f,h])=>{const r=await fetch(`${f}?v=${h.slice(0,12)}`,{cache:'reload'});if(!r.ok)throw Error(f);const b=await r.arrayBuffer();if(hex(await crypto.subtle.digest('SHA-256',b))!==h)throw Error('old copy of '+f);return[f,new Response(b,{headers:{'content-type':r.headers.get('content-type')}})]}));
+ const c=await caches.open(NAME);await Promise.all(got.map(([f,r])=>c.put(f,r)));await self.skipWaiting()})()));
+self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith('expense-tracker-')&&k!==NAME)await caches.delete(k);await self.clients.claim()})()));
+self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin)return;
+ const f=e.request.mode==='navigate'?'index.html':u.href.slice(self.registration.scope.length).split('?')[0];if(!Object.hasOwn(FILES,f))return;
+ e.respondWith(caches.open(NAME).then(c=>c.match(f)).then(r=>r||fetch(e.request)))});
