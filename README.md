@@ -41,6 +41,17 @@ Opened directly in a browser, the page loads but cannot store records, because i
 
 GitHub Pages serves it from the `docs` folder of `main`.
 
+## Bridge to Claude
+
+`bridge/` is a small Cloudflare Worker that lets Claude read the offline app's records and add to them, as a custom connector at `https://<worker address>/mcp`.
+
+- The owner signs in once on the bridge's own page. It acts as that person, so `offline/firestore.rules` still decides everything. There is no administrator key
+- Claude can read totals, expenses, investments and budgets, and add new entries. It cannot change or delete anything, and never sees the fixed expenses
+- Bank payments get the same ids as in the app, so one added in both places is stored once
+- Only `claude.ai` and `claude.com` can be connected. Tokens are kept as hashes and the sign-in is encrypted
+
+Cloudflare deploys it from `main` with the root directory set to `bridge`. `bridge/test/e2e.js` checks it against the Firebase emulators and `wrangler dev`.
+
 ## How records are stored
 
 Records are kept under `data/users/<viewer id>/`, private to each viewer, in the artifact's database or in Firestore. No records are in this repository.

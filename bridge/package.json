@@ -1,0 +1,15 @@
+{
+  "name": "expense-bridge",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "^1.5.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}

@@ -1,0 +1,60 @@
+/* End-to-end check against the Firebase emulators and `wrangler dev`, with made-up records. */
+import{createHash,randomBytes}from'node:crypto';
+const W='http://localhost:8787',DB='http://127.0.0.1:8080/v1/projects/demo-exp/databases/(default)/documents',own={authorization:'Bearer owner','content-type':'application/json'};
+let bad=0;const ok=(n,v,x='')=>{if(!v)bad++;console.log(v?'ok  ':'FAIL',n,v?'':typeof x==='string'?x:JSON.stringify(x))};
+const enc=v=>v===null?{nullValue:null}:Array.isArray(v)?{arrayValue:{values:v.map(enc)}}:typeof v==='object'?{mapValue:{fields:Object.fromEntries(Object.entries(v).map(([k,x])=>[k,enc(x)]))}}:typeof v==='number'?{integerValue:String(v)}:typeof v==='boolean'?{booleanValue:v}:{stringValue:v};
+const dec=v=>v.mapValue?Object.fromEntries(Object.entries(v.mapValue.fields||{}).map(([k,x])=>[k,dec(x)])):v.arrayValue?(v.arrayValue.values||[]).map(dec):'integerValue'in v?+v.integerValue:Object.values(v)[0];
+const put=(id,o)=>fetch(`${DB}/data/users/owner1/${id}`,{method:'PATCH',headers:own,body:JSON.stringify({fields:enc(o).mapValue.fields})}),get=async id=>{const j=await(await fetch(`${DB}/data/users/owner1/${id}`,{headers:own})).json();return j.fields&&dec({mapValue:j})};
+const day=n=>new Date(Date.now()+5.5*36e5-n*864e5).toISOString().slice(0,10),now=day(0),m=now.slice(0,7);
+await fetch('http://127.0.0.1:8080/emulator/v1/projects/demo-exp/databases/(default)/documents',{method:'DELETE'});
+const it=(a,c,n,d,x={})=>({a,c,p:'UPI',n,d,t:1,x:0,i:0,...x}),by={};
+for(const[id,e]of Object.entries({e1:it(25000,'eating','Lunch',now),e2:it(120050,'groceries','Market',m+'-01'),e3:it(500000,'mf','Index fund',m+'-01',{i:1}),e4:it(7700,'transport','Gone',m+'-01',{x:1}),'g-111122223333':it(9900,'transport','Metro',now),'g-444455556666':it(4200,'eating','Tea',now,{x:1}),e9:it(80000,'groceries','Old','2026-01-15')}))(by[e.d.slice(0,7)]??={})[id]=e;
+for(const k in by)await put('m-'+k,{items:by[k]});
+await put('settings',{cats:[{id:'groceries',name:'Groceries',budget:1000000,hidden:false},{id:'eating',name:'Eating out',budget:0,hidden:false},{id:'transport',name:'Transport',budget:0,hidden:false},{id:'c1',name:'School',budget:0,hidden:false},{id:'old',name:'Old one',budget:0,hidden:true}],kinds:[{id:'mf',name:'Mutual funds',hidden:false}],currency:'INR',repeats:[],fixed:[{id:'f1',n:'SECRETSALARY',a:9999999,o:0,day:1}],lock:{s:'SALTSECRET',h:'HASHSECRET'}});
+
+/* ---------- connecting ---------- */
+const CB='https://claude.ai/api/mcp/auth_callback',reg=u=>fetch(W+'/oauth/register',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({client_name:'<b>Claude</b>',redirect_uris:u,token_endpoint_auth_method:'none',grant_types:['authorization_code','refresh_token'],response_types:['code']})});
+ok('another app can not register',(await reg(['https://evil.example/cb'])).status===400);ok('nor hide behind a Claude address',(await reg([CB,'https://evil.example/cb'])).status===400);ok('nor a look-alike',(await reg(['https://claude.ai.evil.example/cb'])).status===400);
+const client=(await(await reg([CB])).json()).client_id,ver=randomBytes(32).toString('base64url'),ch=createHash('sha256').update(ver).digest('base64url');
+const start=async(cb=CB)=>{const r=await fetch(`${W}/authorize?`+new URLSearchParams({response_type:'code',client_id:client,redirect_uri:cb,scope:'expenses offline_access',state:'st',code_challenge:ch,code_challenge_method:'S256',resource:W+'/mcp'}),{redirect:'manual'});return step(r)};
+const step=async r=>({r,t:await r.text(),jar:r.headers.getSetCookie().filter(c=>!/Max-Age=0/i.test(c)).map(c=>c.split(';')[0]).join('; ')});
+const send=async(s,f,cookie=s.jar)=>step(await fetch(W+'/authorize',{method:'POST',redirect:'manual',headers:{cookie,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({handle:s.t.match(/name="handle" value="([^"]+)"/)?.[1]||'',...f})}));
+for(const h of['127.0.0.1','localhost'])await fetch(`http://${h}:8787/`);let s=await start();ok('sign-in page',s.r.status===200&&s.t.includes('claude.ai')&&!s.t.includes('<b>Claude'),s.t.slice(-300));ok('page can not be framed',s.r.headers.get('x-frame-options')==='DENY');
+ok('wrong return address refused',(await start('https://evil.example/cb')).r.status===400);
+const yes=(email,password)=>({email,password,decision:'allow'});
+ok('form from another browser refused',(await send(s,yes('me@example.com','secret12'),'')).r.status===400);
+s=await start();s=await send(s,yes('me@example.com','nope'));ok('wrong password',s.r.status===401&&s.t.includes('not right')&&s.t.includes('me@example.com'),s.t.slice(-400));
+let o=await send(s,yes('x@example.com','secret12'));ok('stranger with an account refused',o.r.status===401&&o.t.includes('can’t open these records')&&!o.r.headers.get('location'),o.t.slice(-300));
+const c=await send(await start(),{decision:'deny'});ok('cancel',c.r.headers.get('location')?.includes('access_denied'));
+s=await send(o,yes('me@example.com','secret12'));const loc=new URL(s.r.headers.get('location')||'http://none');ok('signed in, back to Claude',loc.href.startsWith(CB)&&loc.searchParams.get('state')==='st',s.t.slice(-300));
+const token=b=>fetch(W+'/oauth/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:client,...b})}),code={grant_type:'authorization_code',code:loc.searchParams.get('code'),redirect_uri:CB};
+ok('stolen code useless',(await token({...code,code_verifier:'x'.repeat(50)})).status>=400);
+s=await send(await start(),yes('me@example.com','secret12'));code.code=new URL(s.r.headers.get('location')).searchParams.get('code');
+let tk=await(await token({...code,code_verifier:ver})).json();ok('tokens',tk.access_token&&tk.refresh_token,tk);
+tk=await(await token({grant_type:'refresh_token',refresh_token:tk.refresh_token})).json();ok('token renews',!!tk.access_token,tk);
+
+/* ---------- using it ---------- */
+let n=0;const raw=(b,a=tk.access_token)=>fetch(W+'/mcp',{method:'POST',headers:{authorization:'Bearer '+a,'content-type':'application/json',accept:'application/json, text/event-stream','mcp-protocol-version':'2025-06-18'},body:JSON.stringify({jsonrpc:'2.0',id:++n,...b})});
+const rpc=async b=>{const r=await raw(b),t=await r.text();return JSON.parse(t.startsWith('{')?t:t.match(/^data: (.+)$/m)[1])},seen=[];
+const call=async(name,args={})=>{const j=await rpc({method:'tools/call',params:{name,arguments:args}});const t=j.result?.content?.[0].text??JSON.stringify(j);seen.push(t);try{return JSON.parse(t)}catch{return t}};
+ok('no token, no records',(await raw({method:'tools/list'},'bad')).status===401);
+ok('starts',(await rpc({method:'initialize',params:{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'t',version:'1'}}})).result?.serverInfo.name==='expenses');
+const list=(await rpc({method:'tools/list'})).result.tools;ok('four tools, none deletes',list.map(t=>t.name).join()==='get_setup,get_totals,find_expenses,add_expenses',list.map(t=>t.name));ok('only add writes',list.every(t=>t.annotations.readOnlyHint===(t.name!=='add_expenses')));
+let r=await call('get_setup');ok('setup',r.today===now&&r.categories.length===4&&r.categories[0].monthly_budget===10000,r);
+r=await call('get_totals');ok('totals leave out investments and deleted',r.total===1549.5&&r.groups[0].category==='Groceries',r);
+r=await call('get_totals',{from:now.slice(0,4)+'-01-01',to:now,group_by:'month'});ok('by month',r.groups[0].month==='2026-01'&&r.groups[0].amount===800,r);
+ok('too long',String(await call('get_totals',{from:'2020-01-01',to:now})).includes('at most 12'));ok('bad date',String(await call('get_totals',{from:'2026-02-31'})).includes('real dates'));
+r=await call('find_expenses',{text:'market'});ok('find',r.matches===1&&r.expenses[0].amount===1200.5,r);r=await call('find_expenses',{type:'investment'});ok('investments',r.expenses[0]?.category==='Mutual funds',r);
+const before=await get('m-'+m),set=await get('settings');
+r=await call('add_expenses',{expenses:[{amount:320.5,category:'school',note:'Books',paid_by:'Card'},{amount:99,category:'Transport',upi_ref:'111122223333'},{amount:42,category:'Eating out',upi_ref:'444455556666'},{amount:250,category:'Eating out',note:'Same as lunch?'},{amount:10,category:'Nope'},{amount:10,category:'Transport',date:'2099-01-01'},{amount:20,category:'Transport',upi_ref:'777788889999'},{amount:20,category:'Transport',upi_ref:'777788880000'},{amount:20,category:'Transport',upi_ref:'777788880000'},{amount:1000,category:'mutual funds',type:'investment'}]});
+ok('adds only the new ones',r.added?.length===4&&r.added_total===1360.5,r);ok('says why for the rest',r.skipped?.length===6&&/already/.test(r.skipped[0].why)&&/deleted/.test(r.skipped[1].why)&&/Possible repeat/.test(r.skipped[2].why)&&/School/.test(r.skipped[3].why)&&/future/.test(r.skipped[4].why)&&/already/.test(r.skipped[5].why),r.skipped);
+let after=await get('m-'+m);const strip=(a,b)=>Object.keys(b.items).every(k=>JSON.stringify(a.items[k])===JSON.stringify(b.items[k]));ok('nothing else changed',strip(after,before)&&JSON.stringify(await get('settings'))===JSON.stringify(set));
+const e=Object.values(after.items).find(x=>x.n==='Books');ok('stored as the app stores it',e.a===32050&&e.c==='c1'&&e.p==='Card'&&e.d===now&&e.x===0&&e.i===0&&e.t>1e12&&Object.keys(e).length===8,e);
+r=await call('add_expenses',{expenses:[{amount:250,category:'Eating out',note:'Second lunch',add_anyway:true}]});ok('added once confirmed',r.added?.length===1,r);
+r=await call('add_expenses',{expenses:[{amount:75,category:'Transport',date:day(45),gmail_message_id:'18f<x>9'}]});ok('makes a new month',!!(await get('m-'+day(45).slice(0,7)))?.items['g-m18fx9'],r);
+ok('zero refused',/out of range/.test(JSON.stringify(await call('add_expenses',{expenses:[{amount:-5,category:'Transport'}]}))));
+ok('fixed expenses and password never sent',!/SECRET/.test(seen.join()));
+for(const k of['01','02'])await fetch(`${DB}/data/users/owner1/m-2025-${k}`,{method:'DELETE',headers:own});const big={};for(let k=0;k<100;k++)big['b'+k]=it(100+k,'groceries','Shop '+k,'2025-10-05');for(let k=0;k<12;k++)await put('m-2025-'+String(k+1).padStart(2,'0'),{items:Object.fromEntries(Object.entries(big).map(([i,x])=>[i+'m'+k,{...x,d:`2025-${String(k+1).padStart(2,'0')}-05`}]))});
+const t0=Date.now();r=await call('get_totals',{from:'2025-01-01',to:'2025-12-31',group_by:'month'});ok('a full year, 1,200 expenses',r.count===1200&&r.groups.length===12,r);console.log('     ms',Date.now()-t0);
+if(process.env.TOKEN_FILE)(await import('node:fs')).writeFileSync(process.env.TOKEN_FILE,tk.access_token);
+console.log(bad?bad+' failed':'all passed');process.exit(bad?1:0);

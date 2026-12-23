@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "expense-bridge",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  // Created by the first deploy. It holds only hashed tokens and encrypted sign-ins.
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
+  // Nothing about the records or the sign-in is logged.
+  "observability": { "enabled": false },
+  // The same public details the app uses. They are not secret: the database rules decide who can read.
+  "vars": {
+    "FIREBASE_PROJECT": "expenses-9fe1a",
+    "FIREBASE_KEY": "AIzaSyBG1WPIIoJR2iVMja6igA7xGiEtkZvBBJI",
+    "AUTH_URL": "https://identitytoolkit.googleapis.com",
+    "TOKEN_URL": "https://securetoken.googleapis.com",
+    "STORE_URL": "https://firestore.googleapis.com",
+    "TIME_ZONE": "Asia/Kolkata",
+    "CLIENT_HOSTS": "claude.ai claude.com"
+  }
+}
