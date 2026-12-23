@@ -6,15 +6,25 @@ A personal expense tracker for the phone, in a single HTML file with no build st
 - **Add**: keypad, category, UPI, card or cash, note and date
 - **History**: every expense by day, with search and filters
 - **Analyse**: months and years compared, budgets by category, biggest expenses
-- **Records**: budgets, categories, repeating expenses, saved copies and a CSV export
+- **Invest**: investments by type, such as stocks and mutual funds, kept apart from spending and budgets
+- **Add from your bank**: finds payment alerts in Gmail, or reads a pasted bank SMS, and lists them for approval before anything is saved
+- **Records**: budgets, investment types, categories, repeating payments, saved copies and a CSV export
 
 ## Running it
 
 `index.html` is written to run as a Claude artifact. Publish it as one and declare these capabilities:
 
 ```json
-{ "db": {}, "user": {}, "downloads": true, "ui": { "claims": "all" } }
+{
+  "db": {},
+  "user": {},
+  "downloads": {},
+  "ui": { "claims": "all" },
+  "mcp": { "servers": [{ "server": "Gmail", "tools": ["search_threads", "get_thread"] }] }
+}
 ```
+
+Gmail is only read when the viewer taps Find payments and allows it. Without it, pasting an SMS still works.
 
 Opened directly in a browser, the page loads but cannot store records, because it saves through the artifact's database.
 
@@ -22,18 +32,21 @@ Opened directly in a browser, the page loads but cannot store records, because i
 
 Records are kept under `data/users/<viewer id>/`, private to each viewer. No records are in this repository.
 
-- `m-YYYY-MM`: one document per month, `{ "items": { "<id>": { a, c, p, n, d, t, x } } }`
+- `m-YYYY-MM`: one document per month, `{ "items": { "<id>": { a, c, p, n, d, t, x, i } } }`
 
   | Field | Meaning |
   | --- | --- |
   | `a` | Amount in hundredths of the currency (paise for rupees) |
-  | `c` | Category id |
+  | `c` | Category id, or investment type id when `i` is `1` |
   | `p` | Payment method |
   | `n` | Note |
   | `d` | Date, `YYYY-MM-DD` |
   | `t` | Time created, in milliseconds |
   | `x` | `1` if deleted |
+  | `i` | `1` if an investment |
 
-- `settings`: categories and budgets, currency, repeating expenses, and the date of the last saved copy
+  Ids starting `g-` come from bank alerts and are the same each time a payment is read, so it is never added twice.
+
+- `settings`: categories and budgets, investment types, currency, repeating payments, and the date of the last saved copy
 
 Changes wait in the browser's local storage until the database confirms them. Keep these names when changing the code, or convert the saved data.
